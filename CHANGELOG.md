@@ -12,12 +12,17 @@
 - Fix `deployGlobalContract` mapping: the `AccountId` deploy mode (which near-api-js stores as `null`) now maps correctly in all shapes, and the `enum` field is treated as authoritative so the inactive variant key no longer misclassifies the mode.
 - `useGlobalContract` identifier mapping is null-safe (`AccountId: ""` no longer falls through to `codeHash`).
 - New manifest feature `gasKeys` with a fail-closed host-side gate. Every wallet wrapper (sandbox, injected, parent-frame) refuses gas-key actions — `AddKey` with `gasKeyInfo`, `TransferToGasKey`, `WithdrawFromGasKey` — for wallets that do not advertise the feature (`assertGasKeyActionsSupported`, exported, along with `isGasKeyAction` and the `GasKeyInfo` type). A wallet that predates gas keys would at best reject the request, and at worst ignore the unknown `gasKeyInfo` field and add a *plain* key with the permission it does understand. No bundled wallet advertises `gasKeys` yet; flipping the flag per wallet requires a verified sign-and-send first.
+- Sandboxed wallets: executor crash reporting and a ready fallback timeout. Crashes (`error` / `unhandledrejection`) inside the wallet executor are reported to the connector's logger instead of hanging or breaking the wallet; if an executor never calls `ready()`, readiness now rejects after a configurable ceiling (`executorReadyTimeoutMs` option, default 30s) and the half-open iframe is disposed instead of left open. The `fetch` rebind inside the sandbox iframe (bundled code that aliases/destructures `fetch` lost the window context — "Illegal invocation") and the CSP nonce on injected scripts round out the hardening.
 
 # 0.11.5
 
 - Fix opening wallet links from a Telegram Mini App: `window.open` from the sandbox is blocked there, so https links now go through Telegram (`openTelegramLink` / `openLink`), also when the dApp does not load `telegram-web-app.js`. The open request now always gets a response.
 - Copy to clipboard from sandboxed wallets falls back to the dApp page (`clipboardWrite` permission) when the Clipboard API rejects inside the sandbox, e.g. in Android webviews.
 - A failed IndexedDB write of the executor cache (iOS Safari "Connection to Indexed Database server lost", private mode) no longer stops the wallet from opening; an executor response with an HTTP error is not cached and run.
+# Unreleased
+
+- **Executor crash reporting.** Sandbox iframes now report `error` and `unhandledrejection` back to the host as `wallet-error`, and the connector's ready promise rejects with a clear message instead of hanging when a wallet executor crashes on load. A 5-second fallback timeout covers the case where the executor script itself fails to load (e.g. network timeout on the executor fetch); the iframe is disposed on failure.
+- Sandbox iframe hardening: `fetch` is re-bound to `window` (bundled code that aliases/destructures fetch no longer throws "Illegal invocation"), `window.localStorage` is overridden to return the sandboxed proxy for every access pattern (including SES lockdown introspection), and bare `localStorage` references in executor code are rewritten alongside the existing `.localStorage` rewrite. All injected scripts carry the CSP nonce when `cspNonce` is set.
 
 # 0.11.4
 
