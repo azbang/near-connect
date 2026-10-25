@@ -114,6 +114,18 @@ export interface WalletPermissions {
    * `signOut` or when the user closes the wallet modal.
    */
   keepAlive?: boolean;
+  /**
+   * Allows the sandboxed wallet to call WebAuthn (`webauthn.create` /
+   * `webauthn.get`), bridged to `navigator.credentials` on the dApp page.
+   * Credentials are created and asserted on the dApp's origin, so they belong
+   * to the dApp's rpId — and the bridge only handles credentials it minted
+   * itself: `webauthn.get` requires a non-empty `allowCredentials` list of
+   * bridge-created credential ids, and a provided `rp.id` / `rpId` must fall
+   * within the dApp origin's own domain. Manifest reviewers: granting this
+   * lets the wallet run passkey ceremonies scoped to the dApp's origin — it
+   * cannot reach credentials the dApp uses for its own login.
+   */
+  webauthn?: boolean;
 }
 
 export interface SignAndSendTransactionParams {
