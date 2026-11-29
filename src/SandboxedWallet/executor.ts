@@ -348,10 +348,37 @@ class SandboxExecutor {
     const code = await this.loadCode();
     this.connector.logger?.log(`Code loaded, preparing`);
 
+    // Maximum time to wait for a wallet executor to call window.selector.ready().
+    // In-iframe crashes (`error` / `unhandledrejection`) are reported to the
+    // logger and do NOT reject readiness — a stray unhandled rejection from an
+    // analytics probe must not fail an otherwise working wallet. This ceiling
+    // is the only readiness failure path: it covers executors whose script
+    // never initializes (e.g. a network timeout on the executor fetch). Heavy
+    // executors (WalletConnect-class SDKs loading inside the iframe) can take
+    // a while on slow mobile networks, hence the generous default and the
+    // opt-out.
+    const readyTimeoutMs = this.connector.executorReadyTimeoutMs ?? 30_000;
+
     const iframe = new IframeExecutor(this, code, this._onMessage, this.connector.cspNonce);
     this.connector.logger?.log(`Code loaded, iframe initialized`);
 
-    await iframe.readyPromise;
+    let timeoutId: ReturnType<typeof setTimeout>;
+    try {
+      await Promise.race([
+        iframe.readyPromise,
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(
+            () => reject(new Error(`Wallet executor "${this.manifest.name}" did not initialize within ${readyTimeoutMs / 1000}s`)),
+            readyTimeoutMs,
+          );
+        }),
+      ]);
+    } catch (e) {
+      iframe.dispose();
+      throw e;
+    } finally {
+      clearTimeout(timeoutId!);
+    }
     this.connector.logger?.log(`Iframe ready`);
     return iframe;
   }

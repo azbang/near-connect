@@ -23,7 +23,18 @@ class IframeExecutor {
     this.origin = uuid4();
     this.handler = (event: MessageEvent<any>) => {
       if (event.data.origin !== this.origin) return;
-      if (event.data.method === "wallet-ready") this.readyPromiseResolve();
+      if (event.data.method === "wallet-ready") {
+        this.executor.connector.logger?.log(`wallet-ready received for "${this.executor.manifest.name}"`);
+        this.readyPromiseResolve();
+      }
+      if (event.data.method === "wallet-error") {
+        // Report-only: a stray unhandled rejection (analytics, an optional
+        // feature probe) must not fail an otherwise working wallet. Readiness
+        // is bounded by the ready fallback timeout in the executor instead.
+        const message = `wallet-error for "${this.executor.manifest.name}": ${event.data.error}`;
+        console.error(`[near-connect] ${message}`);
+        this.executor.connector.logger?.error?.(message);
+      }
       onMessage(this, event);
     };
 

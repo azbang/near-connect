@@ -38,6 +38,15 @@ export interface NearConnectorOptions {
   cspNonce?: string;
 
   /**
+   * How long to wait (ms) for a sandboxed wallet's executor to initialize before
+   * giving up and disposing the iframe. Crashes inside the executor are reported
+   * to the logger and do not trigger this — only a never-ready executor does.
+   * Heavy executors (WalletConnect-class SDKs inside the iframe) can exceed
+   * small timeouts on slow mobile networks, so the default is generous.
+   */
+  executorReadyTimeoutMs?: number;
+
+  /**
    * Footer branding for the wallet selector popup. If not provided, default branding will be used. If provided null, footer will be hidden.
    */
   footerBranding?: FooterBranding | null;
@@ -87,6 +96,7 @@ export class NearConnector {
   excludedWallets: string[] = [];
   autoConnect?: boolean;
   cspNonce?: string;
+  executorReadyTimeoutMs?: number;
 
   readonly whenManifestLoaded: Promise<void>;
 
@@ -96,6 +106,7 @@ export class NearConnector {
     this.events = options?.events ?? new EventEmitter<EventMap>();
     this.logger = options?.logger;
     this.cspNonce = options?.cspNonce;
+    this.executorReadyTimeoutMs = options?.executorReadyTimeoutMs;
 
     this.network = options?.network ?? "mainnet";
     this.walletConnect = options?.walletConnect;
