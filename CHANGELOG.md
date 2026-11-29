@@ -1,6 +1,7 @@
 # Unreleased
 
 - Sandboxed wallets: a result or error that `postMessage` cannot clone (e.g. an injected wallet throwing an object that holds functions) no longer throws `DataCloneError` out of the host's message handler and leaves the wallet's request hanging. Errors are retried as plain `{ name, message, code }` data; an uncloneable success result is reported to the wallet as a failure.
+- New `persistStorageOnSignOut` wallet permission. By default `signOut` still clears the wallet's sandbox storage space (sessions and function-call access keys must not survive sign-out on shared devices); wallets granted this permission keep their storage across sign-outs — intended for wallets whose data must outlive the session (e.g. passkey wallets).
 
 # 0.12.0
 

@@ -114,6 +114,17 @@ export interface WalletPermissions {
    * `signOut` or when the user closes the wallet modal.
    */
   keepAlive?: boolean;
+  /**
+   * Keep the wallet's storage space when the user signs out. By default
+   * `signOut` clears the sandbox storage — sessions and function-call access
+   * keys a wallet holds must not survive sign-out on shared devices. Grant
+   * this only to wallets whose data must outlive the session (e.g. passkey
+   * wallets, whose credentials are useless if the private key material is
+   * wiped while the account still references them). Manifest reviewers: this
+   * changes the meaning of "sign out" for the wallet's storage — audit it
+   * like a permission, not a convenience flag.
+   */
+  persistStorageOnSignOut?: boolean;
 }
 
 export interface SignAndSendTransactionParams {
