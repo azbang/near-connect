@@ -5,6 +5,7 @@ import { uuid4 } from "../helpers/uuid";
 import { copyText } from "../helpers/clipboard";
 import { isDataCloneError, toCloneableError } from "../helpers/cloneable";
 import { isTelegramMiniApp, openExternalLink, openTelegramLink } from "../helpers/telegram";
+import { bytesToBase64Url, isSameRegistrableDomain } from "../helpers/webauthn";
 
 import IframeExecutor from "./iframe";
 
@@ -59,6 +60,30 @@ class SandboxExecutor {
     }
   }
 
+  /** Credential ids minted through the WebAuthn bridge, per wallet. The
+   * `webauthn.get` path refuses assertions for anything else, so the bridge
+   * never touches credentials the dApp created for its own login. Kept in the
+   * wallet's storage space so the registry survives page reloads. */
+  private get webauthnRegistryKey(): string {
+    return `${this.storageSpace}:webauthn.created`;
+  }
+
+  private createdWebauthnCredentialIds(): Set<string> {
+    try {
+      const raw = localStorage.getItem(this.webauthnRegistryKey);
+      return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  private rememberWebauthnCredential(rawIdBytes: number[]) {
+    const id = bytesToBase64Url(rawIdBytes);
+    const ids = this.createdWebauthnCredentialIds();
+    ids.add(id);
+    localStorage.setItem(this.webauthnRegistryKey, JSON.stringify([...ids]));
+  }
+
   _onMessage = async (iframe: IframeExecutor, event: MessageEvent) => {
     // A result or error that structured clone rejects must still settle the sandbox's pending call,
     // otherwise postMessage throws inside this async handler and the wallet request hangs forever.
@@ -89,6 +114,95 @@ class SandboxExecutor {
     if (event.data.method === "ui.hideIframe") {
       iframe.hide();
       success(null);
+      return;
+    }
+
+    if (event.data.method === "webauthn.create") {
+      this.assertPermissions(iframe, "webauthn", event);
+      try {
+        const options = event.data.params;
+        // rp.id scopes the credential to a registrable domain of this page's
+        // origin — the browser enforces this too, but fail closed here so a
+        // wallet cannot even attempt an out-of-domain credential.
+        if (options.rp?.id && !isSameRegistrableDomain(options.rp.id, location.hostname)) {
+          throw new Error(`rp.id must fall within the dApp origin's domain`);
+        }
+        // Reconstruct ArrayBuffer fields from serialized arrays
+        if (options.challenge) options.challenge = new Uint8Array(options.challenge).buffer;
+        if (options.user?.id) options.user.id = new Uint8Array(options.user.id).buffer;
+        if (options.excludeCredentials) {
+          options.excludeCredentials = options.excludeCredentials.map((c: any) => ({
+            ...c,
+            id: new Uint8Array(c.id).buffer,
+          }));
+        }
+
+        const credential = await navigator.credentials.create({ publicKey: options });
+        if (!(credential instanceof PublicKeyCredential)) throw new Error("Invalid credential");
+        const response = credential.response as AuthenticatorAttestationResponse;
+
+        const result: any = {
+          rawId: Array.from(new Uint8Array(credential.rawId)),
+          clientDataJSON: Array.from(new Uint8Array(response.clientDataJSON)),
+          attestationObject: Array.from(new Uint8Array(response.attestationObject)),
+        };
+
+        if (typeof response.getPublicKey === "function") {
+          const spki = response.getPublicKey();
+          result.publicKey = spki ? Array.from(new Uint8Array(spki)) : null;
+        }
+
+        // Register the minted credential so webauthn.get can assert it later.
+        this.rememberWebauthnCredential(result.rawId);
+
+        success(result);
+      } catch (e) {
+        failed(e instanceof Error ? e.message : String(e));
+      }
+      return;
+    }
+
+    if (event.data.method === "webauthn.get") {
+      this.assertPermissions(iframe, "webauthn", event);
+      try {
+        const options = event.data.params;
+        if (options.challenge) options.challenge = new Uint8Array(options.challenge).buffer;
+        if (options.allowCredentials) {
+          options.allowCredentials = options.allowCredentials.map((c: any) => ({
+            ...c,
+            id: new Uint8Array(c.id).buffer,
+          }));
+        }
+        // The bridge only asserts credentials it minted itself. An empty
+        // allowCredentials would let the authenticator pick any passkey for
+        // this origin — including the dApp's own login passkeys — so it is
+        // refused outright.
+        if (!Array.isArray(options.allowCredentials) || options.allowCredentials.length === 0) {
+          throw new Error("allowCredentials must list credential ids created through this wallet's webauthn bridge");
+        }
+        const created = this.createdWebauthnCredentialIds();
+        for (const c of options.allowCredentials) {
+          if (!created.has(bytesToBase64Url(new Uint8Array(c.id)))) {
+            throw new Error("refusing to assert a credential this wallet's webauthn bridge did not create");
+          }
+        }
+        if (options.rpId && !isSameRegistrableDomain(options.rpId, location.hostname)) {
+          throw new Error(`rpId must fall within the dApp origin's domain`);
+        }
+
+        const credential = await navigator.credentials.get({ publicKey: options });
+        if (!(credential instanceof PublicKeyCredential)) throw new Error("Invalid credential");
+        const response = credential.response as AuthenticatorAssertionResponse;
+
+        success({
+          rawId: Array.from(new Uint8Array(credential.rawId)),
+          signature: Array.from(new Uint8Array(response.signature)),
+          authenticatorData: Array.from(new Uint8Array(response.authenticatorData)),
+          clientDataJSON: Array.from(new Uint8Array(response.clientDataJSON)),
+        });
+      } catch (e) {
+        failed(e instanceof Error ? e.message : String(e));
+      }
       return;
     }
 
