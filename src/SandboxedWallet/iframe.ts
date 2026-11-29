@@ -15,10 +15,8 @@ class IframeExecutor {
 
   private handler: (event: MessageEvent<any>) => void;
   private readyPromiseResolve!: (value: void) => void;
-  private readyPromiseReject!: (reason: Error) => void;
-  readonly readyPromise = new Promise<void>((resolve, reject) => {
+  readonly readyPromise = new Promise<void>((resolve) => {
     this.readyPromiseResolve = resolve;
-    this.readyPromiseReject = reject;
   });
 
   constructor(readonly executor: SandboxExecutor, code: string, onMessage: (iframe: IframeExecutor, event: MessageEvent) => void, cspNonce?: string) {
@@ -30,8 +28,12 @@ class IframeExecutor {
         this.readyPromiseResolve();
       }
       if (event.data.method === "wallet-error") {
-        console.error(`[near-connect] wallet-error for "${this.executor.manifest.name}":`, event.data.error);
-        this.readyPromiseReject(new Error(`Wallet executor crashed: ${event.data.error}`));
+        // Report-only: a stray unhandled rejection (analytics, an optional
+        // feature probe) must not fail an otherwise working wallet. Readiness
+        // is bounded by the ready fallback timeout in the executor instead.
+        const message = `wallet-error for "${this.executor.manifest.name}": ${event.data.error}`;
+        console.error(`[near-connect] ${message}`);
+        this.executor.connector.logger?.error?.(message);
       }
       onMessage(this, event);
     };

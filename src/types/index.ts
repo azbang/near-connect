@@ -6,6 +6,8 @@ export type { FinalExecutionOutcome, Action };
 
 export type Logger = {
   log: (...logs: any[]) => void;
+  /** Optional error-severity channel; falls back to `log` when absent. */
+  error?: (...logs: any[]) => void;
 };
 
 export type Optional<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
