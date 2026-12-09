@@ -179,6 +179,31 @@ ${id} .footer img {
   object-fit: cover;
 }
 
+${id} .icon-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: #333;
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+  line-height: 1;
+}
+
+${id} .footer .icon-fallback {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 12px;
+}
+
+${id} .connect-item .icon-fallback {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  font-size: 20px;
+}
+
 ${id} .get-wallet-link {
   color: rgba(255, 255, 255, 0.5);
   text-align: center;

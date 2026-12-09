@@ -49,6 +49,16 @@ export class Popup<T extends Record<string, any>> {
     };
     document.addEventListener("keydown", onKeydown);
     this.disposables.push(() => document.removeEventListener("keydown", onKeydown));
+
+    // An icon that fails to load is replaced by the first letter of its name instead of the browser's broken image
+    this.root.querySelectorAll("img").forEach((img) => this.addListener(img, "error", () => img.replaceWith(this.letterIcon(img.alt))));
+  }
+
+  private letterIcon(name: string) {
+    const icon = document.createElement("span");
+    icon.className = "icon-fallback";
+    icon.textContent = (Array.from(name.trim())[0] ?? "").toUpperCase();
+    return icon;
   }
 
   update(state: Partial<T>) {
