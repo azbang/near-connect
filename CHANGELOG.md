@@ -1,5 +1,6 @@
 # Unreleased
 
+- Popups: an icon that fails to load (a wallet's, or the footer's) is replaced by the first letter of its name instead of the browser's broken-image placeholder.
 - Sandboxed wallets: a result or error that `postMessage` cannot clone (e.g. an injected wallet throwing an object that holds functions) no longer throws `DataCloneError` out of the host's message handler and leaves the wallet's request hanging. Errors are retried as plain `{ name, message, code }` data; an uncloneable success result is reported to the wallet as a failure.
 
 # 0.12.0
